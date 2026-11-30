@@ -34,7 +34,7 @@
 <body>
 <div class="auth">
   <section class="side">
-    <div class="brand">⚡ Linkku</div>
+    <div class="brand">⚡ Linkku <span class="versi" id="versi" hidden></span></div>
     <h1 id="hTitle">Selamat datang kembali</h1>
     <p class="sub" id="hSub">Masuk untuk mengelola halaman tautanmu.</p>
     <div class="tabs2"><button class="on" data-m="login">Masuk</button><button data-m="register">Daftar</button></div>
@@ -74,6 +74,7 @@
   const me = await fetch('/api/me');
   if (me.ok) return location.replace('/admin');
   const meta = await (await fetch('/api/meta')).json();
+  if (meta.versi) { const v = document.getElementById('versi'); v.textContent = 'v' + meta.versi; v.title = 'Versi aplikasi ' + meta.versi; v.hidden = false; }
   document.getElementById('host').textContent = meta.origin.replace(/^https?:\/\//, '') + '/';
   if (meta.needCode) { const c = document.getElementById('codeInp'); c.hidden = false; c.required = true; }
   // pendaftaran ditutup dari Master Admin: sembunyikan tab Daftar

@@ -92,3 +92,6 @@ public/admin.*     editor (Tautan, Tampilan, Analitik, Pengaturan)
 public/profile.*   gaya & skrip halaman publik
 ```
 Catatan: penyimpanan berbasis file JSON cukup untuk puluhan–ratusan pengguna internal. Bila nanti perlu skala lebih besar, `lib/db.js` bisa diganti ke SQLite/PostgreSQL.
+
+## Versi
+Ubah `"version"` di `package.json` → chip di samping logo (halaman masuk & editor) dan `versi` di `/api/master/info` (Master Admin).

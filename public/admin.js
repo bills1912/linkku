@@ -482,6 +482,8 @@ function setupSettings() {
 (async function init() {
   [meta, me] = await Promise.all([api('/api/meta'), api('/api/me')]);
   me.settings ||= {};
+  const chipVersi = document.getElementById('versi');
+  if (chipVersi && meta.versi) { chipVersi.textContent = 'v' + meta.versi; chipVersi.title = 'Versi aplikasi ' + meta.versi; chipVersi.hidden = false; }
   if (me.lewat) {
     // sesi dibuka dari Master Admin: tampilkan penanda di atas editor
     const pita = document.createElement('div');

@@ -13,6 +13,9 @@ const { DEFAULT_THEME, PRESETS, FONTS, SOCIALS, ANIMATIONS, normalizeUrl } = req
 const { renderProfile, renderNotFound } = require('./lib/render');
 
 const PORT = process.env.PORT || 3000;
+/** Versi aplikasi: ubah "version" di package.json. Tampil sebagai chip di samping logo & di Master Admin. */
+const VERSI = require('./package.json').version;
+const KOMIT = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || null;
 const JWT_SECRET = process.env.JWT_SECRET || db.state.meta.secret;
 const REG_CODE = process.env.REGISTRATION_CODE || '';   // nilai awal kode undangan (selanjutnya diatur dari Master Admin)
 // Kosongkan agar alamat selalu mengikuti domain yang sedang diakses (disarankan di Railway).
@@ -178,7 +181,7 @@ const isBot = (ua = '') => /bot|crawl|spider|preview|facebookexternalhit|whatsap
 // ---------- meta ----------
 app.get('/api/meta', (req, res) => {
   const p = pengaturan();
-  res.json({ presets: PRESETS, defaultTheme: DEFAULT_THEME, fonts: FONTS, socials: SOCIALS, animations: ANIMATIONS, needCode: p.pendaftaran === 'kode', registrationClosed: p.pendaftaran === 'tertutup', origin: origin(req) });
+  res.json({ presets: PRESETS, defaultTheme: DEFAULT_THEME, fonts: FONTS, socials: SOCIALS, animations: ANIMATIONS, versi: VERSI, needCode: p.pendaftaran === 'kode', registrationClosed: p.pendaftaran === 'tertutup', origin: origin(req) });
 });
 
 // ---------- auth ----------
@@ -515,7 +518,7 @@ app.get('/:username', (req, res) => {
 });
 
 // ---------- Master Admin ----------
-const apiMasterRouter = require('./lib/master')({ db, origin, buatSesi: setAuthCookie, cabutSesiPengguna, catatMasuk, pengaturan, validUsername, newUser });
+const apiMasterRouter = require('./lib/master')({ db, versi: VERSI, komit: KOMIT, origin, buatSesi: setAuthCookie, cabutSesiPengguna, catatMasuk, pengaturan, validUsername, newUser });
 
 app.use((err, req, res, next) => {
   console.error(err);
