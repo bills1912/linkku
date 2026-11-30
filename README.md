@@ -28,6 +28,15 @@ Satu halaman berisi semua tautan penting tim, beralamat `http://server/username`
 **Pengaturan**
 - Ganti username, email, kata sandi; judul & deskripsi SEO; sembunyikan dari mesin pencari (aktif secara default); hapus akun
 
+## Master Admin
+Linkku bisa dikelola dari aplikasi **Master Admin** (repo `bills1912/master-admin-apps`), tanpa akun admin di Linkku sendiri:
+- daftar pengguna + kunjungan/klik 30 hari, buat akun (password sementara), nonaktifkan (halaman ikut disembunyikan), reset kata sandi;
+- ringkasan angka (kunjungan, klik, CTR, gagal masuk), catatan masuk, sesi aktif (bisa diakhiri);
+- pengaturan pendaftaran: dengan kode undangan / ditutup / terbuka (menggantikan `REGISTRATION_CODE`, yang kini hanya nilai awal);
+- **Masuk sebagai** pengguna mana pun (login sekali klik). Sesi itu diberi penanda dan tidak bisa mengganti kata sandi atau menghapus akun.
+
+Aktifkan dengan variabel `MASTER_API_SECRET` (minimal 32 karakter), lalu sambungkan dari Master Admin dengan alamat Linkku dan rahasia yang sama. Kode: `lib/master.js`.
+
 ## Menjalankan
 Butuh Node.js 18+.
 
@@ -47,6 +56,7 @@ Buka `http://localhost:3000`, daftar akun, lalu kelola tautan di `/admin`.
 | `JWT_SECRET` | Rahasia sesi login (default: dibuat otomatis & disimpan di `data/db.json`) |
 | `COOKIE_SECURE=1` | Aktifkan bila memakai HTTPS |
 | `DATA_DIR` | Lokasi data (default `./data`) |
+| `MASTER_API_SECRET` | Rahasia sambungan ke Master Admin (minimal 32 karakter). Kosong = API Master mati |
 
 Contoh:
 ```bash

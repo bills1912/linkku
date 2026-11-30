@@ -14,14 +14,16 @@ const { renderProfile, renderNotFound } = require('./lib/render');
 
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || db.state.meta.secret;
-const REG_CODE = process.env.REGISTRATION_CODE || '';   // kosong = pendaftaran bebas
+const REG_CODE = process.env.REGISTRATION_CODE || '';   // nilai awal kode undangan (selanjutnya diatur dari Master Admin)
 // Kosongkan agar alamat selalu mengikuti domain yang sedang diakses (disarankan di Railway).
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-const RESERVED = new Set(['admin', 'api', 'login', 'register', 'go', 'uploads', 'static', 'qr', 'logout', 'dashboard', 'settings', 'favicon.ico', 'robots.txt']);
+const RESERVED = new Set(['admin', 'api', 'sso', 'healthz', 'login', 'register', 'go', 'uploads', 'static', 'qr', 'logout', 'dashboard', 'settings', 'favicon.ico', 'robots.txt']);
 
 const app = express();
 app.set('trust proxy', true);
 app.disable('x-powered-by');
+/* API Master Admin dipasang SEBELUM express.json karena tanda tangannya dihitung dari isi mentah (lihat lib/master.js) */
+app.use('/api', (req, res, next) => apiMasterRouter(req, res, next));
 app.use(express.json({ limit: '200kb' }));
 app.use(cookieParser());
 app.use('/static', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
@@ -67,21 +69,59 @@ function newUser({ username, email, passwordHash, displayName }) {
   };
 }
 
-function setAuthCookie(req, res, user) {
-  const token = jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: '30d' });
-  res.cookie('token', token, { httpOnly: true, sameSite: 'lax', secure: !!process.env.COOKIE_SECURE || req.secure, maxAge: 30 * 864e5 });
+/* ---------- sesi & catatan masuk ----------
+ * Setiap login membuat baris sesi (db.state.sessions) agar bisa dilihat & diakhiri dari Master Admin.
+ * user.sv = versi sesi: dinaikkan saat reset sandi / nonaktif → semua token lama (termasuk token lama tanpa sesi) tidak berlaku. */
+db.state.sessions ||= [];
+db.state.logins ||= [];
+const MASA_SESI = 30 * 864e5;
+const aktif = (u) => (u.status || 'aktif') === 'aktif';
+function pengaturan() {
+  const p = db.state.meta.pengaturan;
+  if (p) return p;
+  return REG_CODE ? { pendaftaran: 'kode', kodeUndangan: REG_CODE } : { pendaftaran: 'terbuka', kodeUndangan: '' };
+}
+function catatMasuk(req, username, hasil) {
+  db.state.logins.push({ id: (db.state.logins.at(-1)?.id || 0) + 1, t: now(), username: String(username).slice(0, 120), ip: req.ip || null, ua: (req.get('user-agent') || '').slice(0, 300) || null, hasil });
+  if (db.state.logins.length > 3000) db.state.logins.splice(0, db.state.logins.length - 3000);
+  db.save();
+}
+function setAuthCookie(req, res, user, lewat = null) {
+  const sid = crypto.randomBytes(16).toString('hex');
+  db.state.sessions.push({ id: sid, u: user.id, dibuat: now(), aktif: now(), kedaluwarsa: now() + MASA_SESI, ip: req.ip || null, ua: (req.get('user-agent') || '').slice(0, 300) || null, lewat });
+  // buang sesi yang sudah lewat masa berlaku / dicabut lama
+  db.state.sessions = db.state.sessions.filter((s) => s.kedaluwarsa > now() && (!s.dicabut || s.dicabut > now() - 864e5)).slice(-5000);
+  db.save();
+  const token = jwt.sign({ sub: user.id, sid, sv: user.sv || 0 }, JWT_SECRET, { expiresIn: '30d' });
+  res.cookie('token', token, { httpOnly: true, sameSite: 'lax', secure: !!process.env.COOKIE_SECURE || req.secure, maxAge: MASA_SESI });
+}
+function cabutSesiPengguna(user) {
+  user.sv = (user.sv || 0) + 1;
+  for (const s of db.state.sessions) if (s.u === user.id && !s.dicabut) s.dicabut = now();
+  db.save();
 }
 
 function auth(req, res, next) {
   try {
-    const { sub } = jwt.verify(req.cookies.token || '', JWT_SECRET);
+    const { sub, sid, sv } = jwt.verify(req.cookies.token || '', JWT_SECRET);
     const user = findUser((u) => u.id === sub);
-    if (!user) throw new Error('no user');
+    if (!user || !aktif(user) || (sv || 0) !== (user.sv || 0)) throw new Error('no user');
+    if (sid) {
+      const s = db.state.sessions.find((x) => x.id === sid);
+      if (!s || s.dicabut || s.kedaluwarsa < now()) throw new Error('sesi berakhir');
+      if (now() - s.aktif > 60e3) { s.aktif = now(); db.save(); }
+      req.sesi = s;
+    }
     req.user = user;
     next();
   } catch {
     res.status(401).json({ error: 'Silakan masuk terlebih dahulu.' });
   }
+}
+/** Sesi yang dibuka dari Master Admin tidak boleh mengubah kata sandi / menghapus akun milik pemiliknya. */
+function bukanLewatMaster(req, res, next) {
+  if (req.sesi?.lewat) return res.status(403).json({ error: 'Sesi ini dibuka dari Master Admin. Kata sandi dan penghapusan akun hanya bisa dilakukan oleh pemilik akun.' });
+  next();
 }
 
 // rate limit sederhana untuk login/daftar
@@ -137,7 +177,8 @@ const isBot = (ua = '') => /bot|crawl|spider|preview|facebookexternalhit|whatsap
 
 // ---------- meta ----------
 app.get('/api/meta', (req, res) => {
-  res.json({ presets: PRESETS, defaultTheme: DEFAULT_THEME, fonts: FONTS, socials: SOCIALS, animations: ANIMATIONS, needCode: !!REG_CODE, origin: origin(req) });
+  const p = pengaturan();
+  res.json({ presets: PRESETS, defaultTheme: DEFAULT_THEME, fonts: FONTS, socials: SOCIALS, animations: ANIMATIONS, needCode: p.pendaftaran === 'kode', registrationClosed: p.pendaftaran === 'tertutup', origin: origin(req) });
 });
 
 // ---------- auth ----------
@@ -145,7 +186,9 @@ app.post('/api/auth/register', limiter(10, 15 * 60e3), async (req, res) => {
   const username = str(req.body.username, 30).toLowerCase();
   const email = str(req.body.email, 120).toLowerCase();
   const password = String(req.body.password || '');
-  if (REG_CODE && req.body.code !== REG_CODE) return res.status(400).json({ error: 'Kode undangan salah.' });
+  const atur = pengaturan();
+  if (atur.pendaftaran === 'tertutup') return res.status(403).json({ error: 'Pendaftaran sedang ditutup. Hubungi pengelola untuk dibuatkan akun.' });
+  if (atur.pendaftaran === 'kode' && req.body.code !== atur.kodeUndangan) return res.status(400).json({ error: 'Kode undangan salah.' });
   if (!validUsername(username)) return res.status(400).json({ error: 'Username 3–30 karakter: huruf kecil, angka, titik, minus, garis bawah.' });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Email tidak valid.' });
   if (password.length < 6) return res.status(400).json({ error: 'Kata sandi minimal 6 karakter.' });
@@ -155,6 +198,7 @@ app.post('/api/auth/register', limiter(10, 15 * 60e3), async (req, res) => {
   db.state.users.push(user);
   db.save();
   setAuthCookie(req, res, user);
+  catatMasuk(req, username, 'berhasil (daftar akun baru)');
   res.json({ ok: true, user: publicUser(user) });
 });
 
@@ -162,13 +206,24 @@ app.post('/api/auth/login', limiter(20, 15 * 60e3), async (req, res) => {
   const id = str(req.body.username, 120).toLowerCase();
   const user = findUser((u) => u.username === id || u.email === id);
   if (!user || !(await bcrypt.compare(String(req.body.password || ''), user.passwordHash))) {
+    catatMasuk(req, id || '(kosong)', user ? 'gagal: kata sandi salah' : 'gagal: akun tidak dikenal');
     return res.status(401).json({ error: 'Username/email atau kata sandi salah.' });
   }
+  if (!aktif(user)) {
+    catatMasuk(req, user.username, 'ditolak: akun dinonaktifkan');
+    return res.status(403).json({ error: 'Akun ini sedang dinonaktifkan. Hubungi pengelola.' });
+  }
   setAuthCookie(req, res, user);
+  catatMasuk(req, user.username, 'berhasil');
   res.json({ ok: true });
 });
 
 app.post('/api/auth/logout', (req, res) => {
+  try {
+    const { sid } = jwt.verify(req.cookies.token || '', JWT_SECRET);
+    const s = sid && db.state.sessions.find((x) => x.id === sid);
+    if (s && !s.dicabut) { s.dicabut = now(); db.save(); }
+  } catch { /* token tidak valid: cukup hapus cookie */ }
   res.clearCookie('token');
   res.json({ ok: true });
 });
@@ -179,7 +234,7 @@ app.get('/api/username-available', (req, res) => {
 });
 
 // ---------- akun saya ----------
-app.get('/api/me', auth, (req, res) => res.json(publicUser(req.user)));
+app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), lewat: req.sesi?.lewat || null }));
 
 app.put('/api/me/profile', auth, (req, res) => {
   const p = req.user.profile;
@@ -272,7 +327,7 @@ app.put('/api/me/account', auth, async (req, res) => {
   res.json(publicUser(req.user));
 });
 
-app.put('/api/me/password', auth, async (req, res) => {
+app.put('/api/me/password', auth, bukanLewatMaster, async (req, res) => {
   const { current, next } = req.body || {};
   if (!(await bcrypt.compare(String(current || ''), req.user.passwordHash))) return res.status(400).json({ error: 'Kata sandi saat ini salah.' });
   if (String(next || '').length < 6) return res.status(400).json({ error: 'Kata sandi baru minimal 6 karakter.' });
@@ -281,7 +336,7 @@ app.put('/api/me/password', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/me', auth, async (req, res) => {
+app.delete('/api/me', auth, bukanLewatMaster, async (req, res) => {
   if (!(await bcrypt.compare(String(req.body?.password || ''), req.user.passwordHash))) return res.status(400).json({ error: 'Kata sandi salah.' });
   const u = req.user;
   removeUpload(u.profile.avatar);
@@ -289,6 +344,7 @@ app.delete('/api/me', auth, async (req, res) => {
   u.links.forEach((l) => removeUpload(l.thumbImage));
   db.state.users = db.state.users.filter((x) => x.id !== u.id);
   db.state.events = db.state.events.filter((e) => e.u !== u.id);
+  db.state.sessions = db.state.sessions.filter((x) => x.u !== u.id);
   db.save();
   res.clearCookie('token');
   res.json({ ok: true });
@@ -443,12 +499,12 @@ app.get('/go/:uid/:lid', (req, res) => {
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 app.get('/healthz', (req, res) => res.json({ ok: true, users: db.state.users.length }));
-app.get('/favicon.ico', (req, res) => res.status(204).end());
+app.get('/favicon.ico', (req, res) => res.redirect(301, '/static/logo.svg'));
 
 app.get('/:username', (req, res) => {
   const name = String(req.params.username).toLowerCase().replace(/^@/, '');
   const user = findUser((u) => u.username === name);
-  if (!user) return res.status(404).send(renderNotFound(name));
+  if (!user || !aktif(user)) return res.status(404).send(renderNotFound(name));
   const preview = !!req.query.preview;
   const ua = req.get('user-agent') || '';
   if (!preview && !isBot(ua)) {
@@ -457,6 +513,9 @@ app.get('/:username', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.send(renderProfile(user, { preview, origin: origin(req) }));
 });
+
+// ---------- Master Admin ----------
+const apiMasterRouter = require('./lib/master')({ db, origin, buatSesi: setAuthCookie, cabutSesiPengguna, catatMasuk, pengaturan, validUsername, newUser });
 
 app.use((err, req, res, next) => {
   console.error(err);

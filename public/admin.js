@@ -482,6 +482,13 @@ function setupSettings() {
 (async function init() {
   [meta, me] = await Promise.all([api('/api/meta'), api('/api/me')]);
   me.settings ||= {};
+  if (me.lewat) {
+    // sesi dibuka dari Master Admin: tampilkan penanda di atas editor
+    const pita = document.createElement('div');
+    pita.style.cssText = 'background:#fff7e6;color:#7a4b00;border-bottom:1px solid #f3dfb4;padding:8px 16px;font-size:13px;text-align:center';
+    pita.textContent = `Dibuka dari Master Admin oleh ${me.lewat}. Kata sandi dan penghapusan akun hanya bisa dilakukan pemilik akun.`;
+    document.body.prepend(pita);
+  }
   setupChrome(); setupLinks(); setupProfile(); setupSocials(); setupAppearance(); setupSettings();
   renderHeader(); renderLinks(); renderAppearance(); renderSettings();
   $('#preview').src = `/${me.username}?preview=1`;

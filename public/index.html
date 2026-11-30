@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="id">
 <head>
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Linkku — Satu tautan untuk semuanya</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -75,6 +76,8 @@
   const meta = await (await fetch('/api/meta')).json();
   document.getElementById('host').textContent = meta.origin.replace(/^https?:\/\//, '') + '/';
   if (meta.needCode) { const c = document.getElementById('codeInp'); c.hidden = false; c.required = true; }
+  // pendaftaran ditutup dari Master Admin: sembunyikan tab Daftar
+  if (meta.registrationClosed) document.querySelectorAll('.tabs2 button[data-m="register"]').forEach((b) => b.remove());
 
   const fL = document.getElementById('fLogin'), fR = document.getElementById('fRegister');
   function mode(m) {
