@@ -1,6 +1,6 @@
 {
   "name": "linkku",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Linkku — aplikasi link-in-bio internal (mirip Linktree)",
   "main": "server.js",
   "scripts": {

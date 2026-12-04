@@ -153,6 +153,17 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(null, /^image\/(png|jpeg|webp|gif)$/.test(file.mimetype))
 });
 
+/** Hapus akun beserta tautan, berkas unggahan, statistik, dan sesinya (dipakai pemilik akun & Master Admin). */
+function hapusAkunPengguna(u) {
+  removeUpload(u.profile?.avatar);
+  removeUpload(u.theme?.bgImage);
+  (u.links || []).forEach((l) => removeUpload(l.thumbImage));
+  db.state.users = db.state.users.filter((x) => x.id !== u.id);
+  db.state.events = db.state.events.filter((e) => e.u !== u.id);
+  db.state.sessions = db.state.sessions.filter((x) => x.u !== u.id);
+  db.save();
+}
+
 function removeUpload(url) {
   if (!url || !url.startsWith('/uploads/')) return;
   const f = path.join(db.UPLOAD_DIR, path.basename(url));
@@ -341,14 +352,7 @@ app.put('/api/me/password', auth, bukanLewatMaster, async (req, res) => {
 
 app.delete('/api/me', auth, bukanLewatMaster, async (req, res) => {
   if (!(await bcrypt.compare(String(req.body?.password || ''), req.user.passwordHash))) return res.status(400).json({ error: 'Kata sandi salah.' });
-  const u = req.user;
-  removeUpload(u.profile.avatar);
-  removeUpload(u.theme.bgImage);
-  u.links.forEach((l) => removeUpload(l.thumbImage));
-  db.state.users = db.state.users.filter((x) => x.id !== u.id);
-  db.state.events = db.state.events.filter((e) => e.u !== u.id);
-  db.state.sessions = db.state.sessions.filter((x) => x.u !== u.id);
-  db.save();
+  hapusAkunPengguna(req.user);
   res.clearCookie('token');
   res.json({ ok: true });
 });
@@ -518,7 +522,7 @@ app.get('/:username', (req, res) => {
 });
 
 // ---------- Master Admin ----------
-const apiMasterRouter = require('./lib/master')({ db, versi: VERSI, komit: KOMIT, origin, buatSesi: setAuthCookie, cabutSesiPengguna, catatMasuk, pengaturan, validUsername, newUser });
+const apiMasterRouter = require('./lib/master')({ db, versi: VERSI, komit: KOMIT, origin, buatSesi: setAuthCookie, cabutSesiPengguna, hapusAkunPengguna, catatMasuk, pengaturan, validUsername, newUser });
 
 app.use((err, req, res, next) => {
   console.error(err);
