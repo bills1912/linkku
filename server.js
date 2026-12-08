@@ -11,6 +11,7 @@ const QRCode = require('qrcode');
 const db = require('./lib/db');
 const { DEFAULT_THEME, PRESETS, FONTS, SOCIALS, ANIMATIONS, normalizeUrl } = require('./lib/meta');
 const { renderProfile, renderNotFound } = require('./lib/render');
+const { kendali } = require('./lib/fitur');
 
 const PORT = process.env.PORT || 3000;
 /** Versi aplikasi: ubah "version" di package.json. Tampil sebagai chip di samping logo & di Master Admin. */
@@ -116,10 +117,13 @@ function auth(req, res, next) {
       req.sesi = s;
     }
     req.user = user;
-    next();
   } catch {
-    res.status(401).json({ error: 'Silakan masuk terlebih dahulu.' });
+    return res.status(401).json({ error: 'Silakan masuk terlebih dahulu.' });
   }
+  // kendali fitur dari Master Admin (per pengguna)
+  const tolak = kendali.periksa(req.method, req.originalUrl.split('?')[0], { penggunaId: req.user.id });
+  if (tolak) return res.status(403).json({ ...tolak, error: tolak.pesan });
+  next();
 }
 /** Sesi yang dibuka dari Master Admin tidak boleh mengubah kata sandi / menghapus akun milik pemiliknya. */
 function bukanLewatMaster(req, res, next) {
@@ -248,7 +252,7 @@ app.get('/api/username-available', (req, res) => {
 });
 
 // ---------- akun saya ----------
-app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), lewat: req.sesi?.lewat || null }));
+app.get('/api/me', auth, (req, res) => res.json({ ...publicUser(req.user), lewat: req.sesi?.lewat || null, fiturNonaktif: kendali.nonaktif({ penggunaId: req.user.id }) }));
 
 app.put('/api/me/profile', auth, (req, res) => {
   const p = req.user.profile;
@@ -485,7 +489,7 @@ app.get('/api/me/analytics', auth, (req, res) => {
 // ---------- halaman & redirect ----------
 app.get('/qr/:username.png', async (req, res) => {
   const user = findUser((u) => u.username === req.params.username.toLowerCase());
-  if (!user) return res.status(404).end();
+  if (!user || !kendali.aktif('qr', { penggunaId: user.id })) return res.status(404).end();
   const buf = await QRCode.toBuffer(`${origin(req)}/${user.username}`, { width: 640, margin: 2, color: { dark: '#111111', light: '#ffffff' } });
   res.type('png');
   if (req.query.dl) res.attachment(`qr-${user.username}.png`);

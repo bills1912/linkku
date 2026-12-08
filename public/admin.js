@@ -479,6 +479,25 @@ function setupSettings() {
 }
 
 // ================= INIT =================
+/* Fitur yang dimatikan dari Master Admin untuk akun ini → bagiannya disembunyikan (server juga menolaknya) */
+function terapkanFitur() {
+  const mati = new Set(me.fiturNonaktif || []);
+  const aturan = {
+    avatar: ['label:has(#avFile)', '#avRemove'],
+    sosial: ['.card:has(#socList)'],
+    tema: ['.card:has(#themes)', '.card:has(#btnStyles)', '.card:has(#fontSel)', '.card:has(#bgTypes)'],
+    latar_gambar: ['#bgImg', '#bgTypes [data-bg="image"]'],
+    gambar_tautan: ['label:has(.thumbFile)', '[data-act="rmthumb"]'],
+    duplikat: ['[data-act="dup"]'],
+    qr: ['#qrImg', '#qrDl'],
+    analitik: ['#tabs [data-tab="analytics"]'],
+    ubah_akun: ['.card:has(#sUser)'],
+    hapus_akun: ['.card:has(#btnDelAcc)'],
+  };
+  const css = Object.entries(aturan).filter(([k]) => mati.has(k)).flatMap(([, sel]) => sel).join(',');
+  if (css) { const st = document.createElement('style'); st.textContent = `${css}{display:none!important}`; document.head.append(st); }
+}
+
 (async function init() {
   [meta, me] = await Promise.all([api('/api/meta'), api('/api/me')]);
   me.settings ||= {};
@@ -491,9 +510,10 @@ function setupSettings() {
     pita.textContent = `Dibuka dari Master Admin oleh ${me.lewat}. Kata sandi dan penghapusan akun hanya bisa dilakukan pemilik akun.`;
     document.body.prepend(pita);
   }
+  terapkanFitur();
   setupChrome(); setupLinks(); setupProfile(); setupSocials(); setupAppearance(); setupSettings();
   renderHeader(); renderLinks(); renderAppearance(); renderSettings();
   $('#preview').src = `/${me.username}?preview=1`;
   const tab = location.hash.slice(1);
-  if (['links', 'appearance', 'analytics', 'settings'].includes(tab)) showTab(tab);
+  if (['links', 'appearance', 'analytics', 'settings'].includes(tab) && !(tab === 'analytics' && (me.fiturNonaktif || []).includes('analitik'))) showTab(tab);
 })();
