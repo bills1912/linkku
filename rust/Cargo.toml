@@ -1,0 +1,25 @@
+[package]
+name = "linkku"
+version = "1.3.0"
+edition = "2024"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+axum-extra = { version = "0.12.6", features = ["cookie"] }
+bcrypt = "0.19.3"
+chrono = "0.4.46"
+hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+indexmap = { version = "2", features = ["serde"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+qrcode = { version = "0.15.0", default-features = false }
+rand = "0.10.5"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+time = "0.3"
+tokio = { version = "1.54.2", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
+url = "2.5.9"
+urlencoding = "2.1.3"
