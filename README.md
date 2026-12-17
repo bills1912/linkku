@@ -90,6 +90,7 @@ lib/render.js      render halaman publik /username
 public/index.html  masuk & daftar
 public/admin.*     editor (Tautan, Tampilan, Analitik, Pengaturan)
 public/profile.*   gaya & skrip halaman publik
+rust/              backend versi Rust (Axum), lihat rust/README.md
 ```
 Catatan: penyimpanan berbasis file JSON cukup untuk puluhan–ratusan pengguna internal. Bila nanti perlu skala lebih besar, `lib/db.js` bisa diganti ke SQLite/PostgreSQL.
 
