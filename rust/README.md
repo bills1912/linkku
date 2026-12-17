@@ -17,11 +17,13 @@ Variabel lingkungan sama dengan versi Node (`PORT`, `REGISTRATION_CODE`, `JWT_SE
 
 ## Deploy ke Railway
 
-Service terpisah dari repo yang sama:
+Service `linkku-rust`, terpisah dari service Node, dari repo yang sama:
 
-1. Settings → Config-as-code → path `/rust/railway.json` (membangun `rust/Dockerfile`).
-2. Pasang Volume dengan mount path `/data`.
-3. Generate Domain, lalu cek `https://DOMAIN/healthz` → `"engine":"rust"`.
+- Dockerfile path `rust/Dockerfile`, start command `linkku`, healthcheck `/healthz`.
+- Watch paths `rust/**`, `public/**`, `package.json`, `package-lock.json`.
+- Volume sendiri di `/data`.
+
+`railway.json` di root hanya berlaku untuk service Node. Railway tidak lagi menerapkan Config as Code ke service baru.
 
 ## Peta konsep Rust
 
